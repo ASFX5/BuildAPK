@@ -1,0 +1,6 @@
+{
+  "name": "APK Forge",
+  "description": "Professional Android & Flutter CI/CD build platform powered by GitHub Actions, live build logs, encrypted release signing, and APK artifact downloads.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

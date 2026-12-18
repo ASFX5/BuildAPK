@@ -1,0 +1,150 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isOptionalString(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    function isValidProject(data, userId) {
+      return data.userId is string && data.userId == userId &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+        data.owner is string && data.owner.size() >= 1 && data.owner.size() <= 100 &&
+        data.repoName is string && data.repoName.size() >= 1 && data.repoName.size() <= 100 &&
+        data.repoUrl is string && data.repoUrl.size() >= 8 && data.repoUrl.size() <= 300 &&
+        data.repoUrl.matches('^https://.*') &&
+        data.branch is string && data.branch.size() >= 1 && data.branch.size() <= 120 &&
+        data.sourceType in ['ZIP', 'REPO'] &&
+        data.projectStack in ['KOTLIN', 'JAVA', 'COMPOSE', 'FLUTTER', 'MULTI_MODULE', 'UNKNOWN'] &&
+        data.rootSubdir is string && data.rootSubdir.size() <= 200 &&
+        data.privateRepo is bool &&
+        data.signingConfigured is bool &&
+        data.sizeBytes is int && data.sizeBytes >= 0 &&
+        isOptionalString(data, 'lastBuildId', 128) &&
+        (!('lastBuildStatus' in data) || data.lastBuildStatus in ['DISPATCHED', 'QUEUED', 'IN_PROGRESS', 'SUCCESS', 'FAILED', 'CANCELLED']) &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidBuild(data, userId) {
+      return data.userId is string && data.userId == userId &&
+        data.projectId is string && isValidId(data.projectId) &&
+        data.projectName is string && data.projectName.size() >= 1 && data.projectName.size() <= 120 &&
+        data.repoFullName is string && data.repoFullName.size() >= 3 && data.repoFullName.size() <= 205 &&
+        data.branch is string && data.branch.size() >= 1 && data.branch.size() <= 120 &&
+        data.variant in ['DEBUG', 'RELEASE', 'BOTH'] &&
+        data.signedRelease is bool &&
+        (!('workflowRunId' in data) || (data.workflowRunId is int && data.workflowRunId >= 0)) &&
+        data.workflowStatus in ['DISPATCHED', 'QUEUED', 'IN_PROGRESS', 'SUCCESS', 'FAILED', 'CANCELLED'] &&
+        isOptionalString(data, 'conclusion', 60) &&
+        data.currentPhase is string && data.currentPhase.size() >= 1 && data.currentPhase.size() <= 80 &&
+        data.durationSeconds is int && data.durationSeconds >= 0 &&
+        data.artifactCount is int && data.artifactCount >= 0 &&
+        isOptionalString(data, 'errorSummary', 1000) &&
+        isOptionalString(data, 'errorCategory', 80) &&
+        isOptionalString(data, 'versionName', 60) &&
+        (!('htmlUrl' in data) || (data.htmlUrl is string && data.htmlUrl.size() <= 400 && data.htmlUrl.matches('^https://.*'))) &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidPreferences(data, userId) {
+      return data.userId is string && data.userId == userId &&
+        data.languageCode in ['ar', 'en'] &&
+        data.themeMode in ['DARK', 'LIGHT', 'SYSTEM'] &&
+        data.notificationsEnabled is bool &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    match /users/{userId}/projects/{projectId} {
+      allow list: if isOwner(userId);
+      allow get: if isOwner(userId) && isValidId(projectId);
+
+      allow create: if isOwner(userId) &&
+        isValidId(projectId) &&
+        incoming().keys().hasAll(['userId', 'name', 'owner', 'repoName', 'repoUrl', 'branch', 'sourceType', 'projectStack', 'rootSubdir', 'privateRepo', 'signingConfigured', 'sizeBytes', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['userId', 'name', 'owner', 'repoName', 'repoUrl', 'branch', 'sourceType', 'projectStack', 'rootSubdir', 'privateRepo', 'signingConfigured', 'sizeBytes', 'lastBuildId', 'lastBuildStatus', 'createdAt', 'updatedAt']) &&
+        isValidProject(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+        isValidId(projectId) &&
+        isValidProject(incoming(), userId) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        (
+          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'branch', 'projectStack', 'rootSubdir', 'privateRepo', 'signingConfigured', 'sizeBytes', 'lastBuildId', 'lastBuildStatus', 'updatedAt'])
+        );
+
+      allow delete: if isOwner(userId) && isValidId(projectId);
+    }
+
+    match /users/{userId}/builds/{buildId} {
+      allow list: if isOwner(userId);
+      allow get: if isOwner(userId) && isValidId(buildId);
+
+      allow create: if isOwner(userId) &&
+        isValidId(buildId) &&
+        incoming().keys().hasAll(['userId', 'projectId', 'projectName', 'repoFullName', 'branch', 'variant', 'signedRelease', 'workflowStatus', 'currentPhase', 'durationSeconds', 'artifactCount', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['userId', 'projectId', 'projectName', 'repoFullName', 'branch', 'variant', 'signedRelease', 'workflowRunId', 'workflowStatus', 'conclusion', 'currentPhase', 'durationSeconds', 'artifactCount', 'errorSummary', 'errorCategory', 'versionName', 'htmlUrl', 'createdAt', 'updatedAt']) &&
+        isValidBuild(incoming(), userId) &&
+        exists(/databases/$(database)/documents/users/$(userId)/projects/$(incoming().projectId));
+
+      allow update: if isOwner(userId) &&
+        isValidId(buildId) &&
+        isValidBuild(incoming(), userId) &&
+        incoming().userId == existing().userId &&
+        incoming().projectId == existing().projectId &&
+        incoming().createdAt == existing().createdAt &&
+        (
+          incoming().diff(existing()).affectedKeys().hasOnly(['workflowRunId', 'workflowStatus', 'conclusion', 'currentPhase', 'durationSeconds', 'artifactCount', 'errorSummary', 'errorCategory', 'versionName', 'htmlUrl', 'updatedAt'])
+        );
+
+      allow delete: if isOwner(userId) && isValidId(buildId);
+    }
+
+    match /users/{userId}/preferences/{prefId} {
+      allow list: if isOwner(userId);
+      allow get: if isOwner(userId) && prefId == 'settings';
+
+      allow create: if isOwner(userId) &&
+        prefId == 'settings' &&
+        incoming().keys().hasAll(['userId', 'languageCode', 'themeMode', 'notificationsEnabled', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['userId', 'languageCode', 'themeMode', 'notificationsEnabled', 'createdAt', 'updatedAt']) &&
+        isValidPreferences(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+        prefId == 'settings' &&
+        isValidPreferences(incoming(), userId) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['languageCode', 'themeMode', 'notificationsEnabled', 'updatedAt']);
+
+      allow delete: if isOwner(userId) && prefId == 'settings';
+    }
+  }
+}

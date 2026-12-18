@@ -1,0 +1,83 @@
+{
+  "entities": {
+    "Project": {
+      "title": "Project",
+      "description": "An imported Android or Flutter project linked to a GitHub repository for APK Forge builds.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "name": { "type": "string", "description": "Display name of the project." },
+        "owner": { "type": "string", "description": "GitHub repository owner or organization login." },
+        "repoName": { "type": "string", "description": "GitHub repository name." },
+        "repoUrl": { "type": "string", "description": "HTTPS URL to the GitHub repository." },
+        "branch": { "type": "string", "description": "Selected branch or tag ref." },
+        "sourceType": { "type": "string", "enum": ["ZIP", "REPO"], "description": "Import origin type." },
+        "projectStack": { "type": "string", "enum": ["KOTLIN", "JAVA", "COMPOSE", "FLUTTER", "MULTI_MODULE", "UNKNOWN"], "description": "Auto-detected Android/Flutter stack." },
+        "rootSubdir": { "type": "string", "description": "Optional relative root directory inside the repository." },
+        "privateRepo": { "type": "boolean", "description": "Whether the linked GitHub repository is private." },
+        "signingConfigured": { "type": "boolean", "description": "Whether GitHub Actions release signing secrets were configured (no secrets stored here)." },
+        "sizeBytes": { "type": "integer", "description": "Estimated archive or source size in bytes." },
+        "lastBuildId": { "type": "string", "description": "ID of the most recent build document." },
+        "lastBuildStatus": { "type": "string", "enum": ["DISPATCHED", "QUEUED", "IN_PROGRESS", "SUCCESS", "FAILED", "CANCELLED"], "description": "Status of the latest build." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp written via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp written via FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "name", "owner", "repoName", "repoUrl", "branch", "sourceType", "projectStack", "rootSubdir", "privateRepo", "signingConfigured", "sizeBytes", "createdAt", "updatedAt"]
+    },
+    "BuildRecord": {
+      "title": "BuildRecord",
+      "description": "Tracks a manual GitHub Actions workflow dispatch and its verified completion status.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "projectId": { "type": "string", "description": "Parent project document ID." },
+        "projectName": { "type": "string", "description": "Snapshot of project display name." },
+        "repoFullName": { "type": "string", "description": "owner/repo string." },
+        "branch": { "type": "string", "description": "Branch or tag used for the build." },
+        "variant": { "type": "string", "enum": ["DEBUG", "RELEASE", "BOTH"], "description": "Requested APK variant." },
+        "signedRelease": { "type": "boolean", "description": "Whether release build uses configured Actions signing secrets." },
+        "workflowRunId": { "type": "integer", "description": "GitHub Actions workflow run ID once matched." },
+        "workflowStatus": { "type": "string", "enum": ["DISPATCHED", "QUEUED", "IN_PROGRESS", "SUCCESS", "FAILED", "CANCELLED"], "description": "Verified workflow status." },
+        "conclusion": { "type": "string", "description": "Raw GitHub conclusion string." },
+        "currentPhase": { "type": "string", "description": "Human-readable workflow phase." },
+        "durationSeconds": { "type": "integer", "description": "Elapsed build duration in seconds." },
+        "artifactCount": { "type": "integer", "description": "Number of generated APK artifacts." },
+        "errorSummary": { "type": "string", "description": "Concise extracted error message if failed." },
+        "errorCategory": { "type": "string", "description": "Categorized failure cause." },
+        "versionName": { "type": "string", "description": "Detected app version name if available." },
+        "htmlUrl": { "type": "string", "description": "HTTPS URL to the GitHub Actions run page." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp written via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp written via FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "projectId", "projectName", "repoFullName", "branch", "variant", "signedRelease", "workflowStatus", "currentPhase", "durationSeconds", "artifactCount", "createdAt", "updatedAt"]
+    },
+    "UserPreferences": {
+      "title": "UserPreferences",
+      "description": "Non-sensitive user interface preferences synchronized across devices.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "languageCode": { "type": "string", "enum": ["ar", "en"], "description": "Preferred UI locale." },
+        "themeMode": { "type": "string", "enum": ["DARK", "LIGHT", "SYSTEM"], "description": "Preferred theme posture." },
+        "notificationsEnabled": { "type": "boolean", "description": "Whether build completion notifications are enabled." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp written via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp written via FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "languageCode", "themeMode", "notificationsEnabled", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/projects/{projectId}": {
+      "schema": { "$ref": "#/entities/Project" },
+      "description": "Per-user imported Android/Flutter projects."
+    },
+    "/users/{userId}/builds/{buildId}": {
+      "schema": { "$ref": "#/entities/BuildRecord" },
+      "description": "Per-user GitHub Actions build records and history."
+    },
+    "/users/{userId}/preferences/{prefId}": {
+      "schema": { "$ref": "#/entities/UserPreferences" },
+      "description": "Per-user non-sensitive UI preferences (document id: settings)."
+    }
+  }
+}
